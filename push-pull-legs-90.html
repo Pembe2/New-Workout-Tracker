@@ -321,7 +321,7 @@ body.light .exerciseClearModal::before{border-color:rgba(49,130,206,.25)}
       ],
       lifts:[
         {name:"Bench Press", sets:4, reps:"5-8", rest:"90s", cue:"Controlled descent; keep the upper back set; finish with clean reps.", options:["BB","DB"]},
-        {name:"Incline Dumbbell Bench Press", sets:3, reps:"8-10", rest:"90s", cue:"Full range; keep the shoulder blades set."},
+        {name:"Incline Bench Press", sets:3, reps:"8-10", rest:"90s", cue:"Full range; keep the shoulder blades set.", options:["Dumbbell","Barbell"], cues:{"Dumbbell":"Use a controlled range and keep shoulder blades set; use a neutral or semi-neutral grip if preferred.","Barbell":"Set the bench to a comfortable incline, keep shoulder blades set, lower toward upper chest with control, and drive upward smoothly."}},
         {name:"Dumbbell Overhead Press", sets:3, reps:"8-10", rest:"90s", cue:"Stay tall; keep the ribs controlled; press smoothly.", options:["Standing","Seated"]},
         {name:"Dumbbell Fly", sets:3, reps:"10-15", rest:"60s", cue:"Soft elbows; stretch under control."},
         {name:"Dumbbell Lateral Raise", sets:3, reps:"12-15", rest:"60s", cue:"Lead with the elbows; avoid shrugging."},
@@ -634,6 +634,38 @@ body.light .exerciseClearModal::before{border-color:rgba(49,130,206,.25)}
     });
     return changed;
   }
+  function migrateInclineBenchOptions(stateObj){
+    if(!stateObj) return false;
+    const oldName = "Incline Dumbbell Bench Press";
+    const newName = "Incline Bench Press";
+    const newKey = newName+"::Dumbbell";
+    let changed = false;
+    Object.values(stateObj.sessions || {}).forEach(weekSessions=>{
+      const session = weekSessions && weekSessions.d2;
+      if(!session) return;
+      ["liftSets","extraSets","restOverrides"].forEach(bucket=>{
+        const values = session[bucket];
+        if(!values || !Object.prototype.hasOwnProperty.call(values,oldName)) return;
+        if(!Object.prototype.hasOwnProperty.call(values,newKey)) values[newKey]=values[oldName];
+        delete values[oldName];
+        changed = true;
+      });
+      if(session.liftOptions){
+        if(Object.prototype.hasOwnProperty.call(session.liftOptions,"d2::"+oldName)){
+          if(!session.liftOptions["d2::"+newName]) session.liftOptions["d2::"+newName]="Dumbbell";
+          delete session.liftOptions["d2::"+oldName];
+          changed=true;
+        }
+      }
+    });
+    const notes=stateObj.exerciseNotes;
+    if(notes && Object.prototype.hasOwnProperty.call(notes,"d2::"+oldName)){
+      if(!Object.prototype.hasOwnProperty.call(notes,"d2::"+newName)) notes["d2::"+newName]=notes["d2::"+oldName];
+      delete notes["d2::"+oldName];
+      changed=true;
+    }
+    return changed;
+  }
   function migrateMetricsVersion(stateObj){
     if(!stateObj) return false;
     if(stateObj.metricsVersion === 2) return false;
@@ -653,6 +685,9 @@ body.light .exerciseClearModal::before{border-color:rgba(49,130,206,.25)}
     save(state);
   }
   if(migrateMetricsVersion(state)){
+    save(state);
+  }
+  if(migrateInclineBenchOptions(state)){
     save(state);
   }
   const openLifts = new Set();
@@ -3112,10 +3147,11 @@ body.light .exerciseClearModal::before{border-color:rgba(49,130,206,.25)}
       const remote = await AuthClient.getWorkout(KEY);
       if(remote && remote.data){
         state = remote.data;
+        const inclineMigrated = migrateInclineBenchOptions(state);
         save(state, {skipRemote:true});
         render();
         remoteReady = true;
-        if(migrateLegacyLiftNames(state) || migrateMetricsVersion(state)){
+        if(migrateLegacyLiftNames(state) || migrateMetricsVersion(state) || inclineMigrated){
           save(state);
         }
         return;
